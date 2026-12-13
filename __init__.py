@@ -1,11 +1,13 @@
 # ruff: noqa: N999 -- Hermes uses a hyphenated plugin directory.
 """Opt-in reminders for selected top-level Hermes chat turns."""
 
+from sys import maxsize
 from typing import NamedTuple
 
-MAX_CHARS = 1200
+DEFAULT_MAX_CHARS = 3200
 OPEN = "<context_anchor>"
 CLOSE = "</context_anchor>"
+MIN_BLOCK_CHARS = len(OPEN) + len(CLOSE) + 3  # Two newlines and one character.
 PLATFORMS = frozenset(
     {
         "cli",
@@ -30,6 +32,7 @@ class Policy(NamedTuple):
     context: str
     platforms: frozenset[str]
     cadence: str
+    max_chars: int
 
 
 def read_policy(ctx) -> Policy | str:
@@ -40,8 +43,13 @@ def read_policy(ctx) -> Policy | str:
         return "Settings unavailable."
     if raw is None:
         return "Set settings.policy in the plugin entry."
-    if not isinstance(raw, dict) or raw.keys() - {"text", "platforms", "cadence"}:
-        return "Expected a policy with text, platforms and optional cadence."
+    if not isinstance(raw, dict) or raw.keys() - {
+        "text",
+        "platforms",
+        "cadence",
+        "max_chars",
+    }:
+        return "Expected text and platforms. Optional keys are cadence and max_chars."
     platforms = raw.get("platforms")
     if (
         not isinstance(platforms, list)
@@ -52,6 +60,13 @@ def read_policy(ctx) -> Policy | str:
     cadence = raw.get("cadence", "every")
     if cadence not in ("every", "first"):
         return "Cadence must be every or first."
+    max_chars = raw.get("max_chars", DEFAULT_MAX_CHARS)
+    if (
+        isinstance(max_chars, bool)
+        or not isinstance(max_chars, int)
+        or not MIN_BLOCK_CHARS <= max_chars <= maxsize
+    ):
+        return f"Set max_chars to an integer from {MIN_BLOCK_CHARS} to {maxsize}."
     text = raw.get("text")
     if not isinstance(text, str) or not text.strip():
         return "Set a nonempty text string."
@@ -62,9 +77,9 @@ def read_policy(ctx) -> Policy | str:
     ):
         return "Use plain text without reserved tags or control characters."
     context = f"{OPEN}\n{text.strip()}\n{CLOSE}"
-    if len(context) > MAX_CHARS:
-        return f"Shorten the reminder to fit the {MAX_CHARS}-character limit including tags."
-    return Policy(context, frozenset(platforms), cadence)
+    if len(context) > max_chars:
+        return f"Shorten the reminder to fit the {max_chars}-character limit including tags."
+    return Policy(context, frozenset(platforms), cadence, max_chars)
 
 
 def register(ctx):
@@ -92,7 +107,7 @@ def register(ctx):
             return f"Context Anchor inactive. {policy}"
         return (
             f"Context Anchor configured for {len(policy.platforms)} platform(s). "
-            f"Cadence {policy.cadence}. {len(policy.context)}/{MAX_CHARS} characters."
+            f"Cadence {policy.cadence}. {len(policy.context)}/{policy.max_chars} characters."
         )
 
     ctx.register_hook("pre_llm_call", anchor)

@@ -158,12 +158,65 @@ class TestAnchor(unittest.TestCase):
             self.assertIsNone(self.hook(platform="cli"))
 
     def test_exact_unicode_budget_including_tags(self):
-        room = plugin.MAX_CHARS - len("<context_anchor>\n\n</context_anchor>")
-        self.ctx.policy["text"] = "界" * room
-        self.assertEqual(len(self.hook(platform="cli")["context"]), plugin.MAX_CHARS)
-        self.ctx.policy["text"] += "a"
+        for limit in (None, 36, 1200, 3200, 4096):
+            with self.subTest(limit=limit):
+                if limit is not None:
+                    self.ctx.policy["max_chars"] = limit
+                budget = 3200 if limit is None else limit
+                room = budget - len("<context_anchor>\n\n</context_anchor>")
+                self.ctx.policy["text"] = "界" * room
+                block = self.hook(platform="cli")["context"]
+                self.assertEqual(len(block), budget)
+                self.assertIn(f"{budget}/{budget} characters", self.status())
+                self.ctx.policy["text"] += "a"
+                self.assertIsNone(self.hook(platform="cli"))
+                self.assertIn("Shorten", self.status())
+                self.assertIn(str(budget), self.status())
+
+    def test_invalid_max_chars_disables_without_echo(self):
+        for value in (
+            None,
+            False,
+            True,
+            0,
+            -1,
+            "3200",
+            3200.0,
+            2**100,
+            [],
+            {},
+            "private-sample",
+        ):
+            with self.subTest(value=value):
+                self.ctx.policy["max_chars"] = value
+                self.assertIsNone(self.hook(platform="cli"))
+                self.assertIn("inactive", self.status())
+                self.assertIn("max_chars", self.status())
+                self.assertNotIn("private-sample", self.status())
+
+    def test_budget_must_fit_tags_and_one_character(self):
+        self.ctx.policy["text"] = "A"
+        for limit in (1, 34, 35):
+            self.ctx.policy["max_chars"] = limit
+            self.assertIsNone(self.hook(platform="cli"))
+            self.assertIn("max_chars", self.status())
+            self.assertIn("36", self.status())
+        self.ctx.policy["max_chars"] = 36
+        self.assertEqual(len(self.hook(platform="cli")["context"]), 36)
+
+    def test_limit_change_does_not_pad_or_share_reminders(self):
+        other = Fixture()
+        initial = self.hook(platform="cli")
+        self.ctx.policy["max_chars"] = 5000
+        self.assertEqual(self.hook(platform="cli"), initial)
+        self.assertIn("/5000 characters", self.status())
+        self.assertIn("/3200 characters", other.commands["context-anchor"](""))
+        self.ctx.policy["max_chars"] = 35
         self.assertIsNone(self.hook(platform="cli"))
-        self.assertIn("Shorten", self.status())
+        self.assertEqual(other.hooks["pre_llm_call"](platform="cli"), initial)
+        del self.ctx.policy["max_chars"]
+        self.assertEqual(self.hook(platform="cli"), initial)
+        self.assertIn("/3200 characters", self.status())
 
     def test_status_never_echoes_data_or_command_arguments(self):
         self.ctx.policy["text"] = "private-sample"

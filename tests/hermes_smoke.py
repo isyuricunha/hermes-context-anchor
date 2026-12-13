@@ -29,6 +29,7 @@ def smoke():
             substitute_api_content,
         )
         from hermes_cli import plugins
+        from hermes_cli.plugins_state import save_plugin_setting
 
         def collect(platform, parent="", history=None):
             agent = SimpleNamespace(
@@ -51,6 +52,7 @@ def smoke():
             command = plugins.get_plugin_command_handler("context-anchor")
             assert command and "configured" in command("status")
             assert policy["text"] not in command("")
+            assert "/3200 characters" in command("status")
             context = collect("telegram")
             assert context.count("<context_anchor>") == 1
             assert context.count(policy["text"]) == 1
@@ -75,6 +77,22 @@ def smoke():
                 "Passed registration, routing, command, text replay and media. Reload =",
                 reload,
             )
+
+        for limit, eligible in (
+            (4096, True),
+            (len(context) - 1, False),
+            (len(context), True),
+        ):
+            save_plugin_setting("context-anchor", ("policy", "max_chars"), limit)
+            result = collect("telegram")
+            if eligible:
+                assert result == context
+                assert f"/{limit} characters" in command("status")
+            else:
+                assert "<context_anchor>" not in result
+                assert "Shorten" in command("status")
+            assert "<context_anchor>" not in collect("subagent", "parent")
+        print("Passed native settings updates and rendered length checks.")
 
 
 if __name__ == "__main__":

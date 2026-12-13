@@ -27,6 +27,7 @@ plugins:
         policy:
           platforms: [cli, telegram]
           cadence: every
+          max_chars: 3200
           text: |-
             Check the working directory before edits.
             Report what you tested and any remaining uncertainty.
@@ -38,14 +39,15 @@ If another plugin already adds the same reminder, disable that one before enabli
 hermes plugins enable context-anchor
 ```
 
-Run `/context-anchor status` in a session. The command reports configuration readiness, platform count, cadence and character usage. It never prints the reminder. A configured policy does not prove a particular request reached a model.
+Run `/context-anchor status` in a session. The command reports configuration readiness, platform count, cadence and character usage against the effective limit. It never prints the reminder. A configured policy does not prove a particular request reached a model.
 
 ## Choose the scope
 
 | Setting | Behavior |
 | --- | --- |
 | `platforms` | Required nonempty list of exact, lowercase platform IDs. No wildcard. |
-| `text` | Required plain text. The rendered block must fit in 1,200 Unicode code points, including both tags and two line breaks. |
+| `text` | Required plain text. Outer whitespace is trimmed. |
+| `max_chars` | Optional integer of at least 36. Defaults to 3,200 Unicode code points for the entire rendered block, including both tags and two line breaks. |
 | `cadence` | `every` by default. Choose `first` to add the block only when Hermes explicitly reports a first turn. |
 
 Supported IDs are `cli`, `tui`, `local`, `telegram`, `discord`, `slack`, `signal`, `matrix`, `mattermost`, `whatsapp`, `whatsapp_cloud`, `bluebubbles`, `email` and `sms`. Use the ID reported by your adapter. A platform selection applies to **all chats on that platform** within the profile.
@@ -53,6 +55,18 @@ Supported IDs are `cli`, `tui`, `local`, `telegram`, `discord`, `slack`, `signal
 Any parent session ID excludes the turn. Subagents, cron, review jobs, webhooks, API server calls and unknown platform IDs are outside the allowlist. The filter uses hook metadata. It cannot identify an automated client that presents itself as an ordinary top-level chat.
 
 Missing settings, unknown policy keys, unsupported values, reserved `<context_anchor>` tags, nonprintable characters other than tabs and line breaks, or excessive length leave the hook inactive. Shorten oversized reminders instead of relying on truncation. The character limit is independent of the model's tokenizer.
+
+## Set the reminder budget
+
+Set `plugins.entries.context-anchor.settings.policy.max_chars` in each profile or omit it to use 3,200. Enter a plain YAML integer such as `4096`. A higher limit does not pad the reminder. The two tags and line breaks take 35 characters, leaving up to 3,165 characters for the trimmed text at the default setting.
+
+If the block exceeds the limit, the hook skips it in full. Invalid limits, including quoted numbers, booleans, values below 36 and integers beyond Python's platform size limit, also leave the policy inactive. Check `/context-anchor status` for a diagnostic.
+
+Hermes can independently replace oversized hook output with a preview and save the full text to disk. Check `hooks.output_spill.max_chars` before using a large budget. This plugin does not change that setting.
+
+## Upgrading from 1.0
+
+Version 1.0 used a fixed 1,200-character limit. Previously skipped reminders between 1,201 and 3,200 characters can become active after the update. Review the text first. To retain the old cutoff, set `max_chars: 1200` under `policy` before upgrading. Version 1.0 treats the new key as unknown and pauses injection until the update. Remove that key if rolling back to 1.0.
 
 ## What reaches the model
 
