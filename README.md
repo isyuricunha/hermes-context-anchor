@@ -10,7 +10,7 @@ For example, a team can remind its main agent to check the working directory bef
 
 ## Quick start
 
-Requires [Hermes Agent](https://hermesagent.com/) 1.0.1 or later. The plugin uses only the Python standard library and the native plugin API.
+Requires [Hermes Agent](https://hermesagent.com/) 1.0.1 or a compatible later 1.x release. The plugin uses only the Python standard library and the native plugin API.
 
 ```sh
 hermes plugins install isyuricunha/hermes-context-anchor --no-enable
@@ -104,7 +104,7 @@ python -m unittest discover -s tests -v
 hermes plugins doctor . --ci
 ```
 
-For the integration check, use a fresh Python process with the Hermes 1.0.1 modules and dependencies on its import path. Run `python tests/hermes_smoke.py` from this checkout. It creates a temporary profile, exercises discovery, forced reload, slash command registration, routing and text and media composition, and makes no model request. It uses internal helpers for testing only.
+For the integration check, use a fresh Python process with the target Hermes 1.x modules and dependencies on its import path (minimum 1.0.1). Run `python tests/hermes_smoke.py` from this checkout. It creates a temporary profile, exercises discovery, forced reload, slash command registration, routing and text and media composition, and makes no model request. It uses internal helpers for testing only.
 
 CI runs the unit suite on Linux with Python 3.11 through 3.14 and includes an ARM64 job. Conventional Commits on `main` drive [Semantic Release](https://github.com/semantic-release/semantic-release) through `@semantic-release/core`. The release job checks the manifest, tag, Git notes and published GitHub release. Node.js is only needed for release automation. Its dependencies live under `release/` so Hermes does not request a Node installation for the plugin.
 
